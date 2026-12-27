@@ -65,6 +65,8 @@ All code here is original and uses standard .NET libraries, without AUA or ATS.
 
 ## Test
 
+See the [local macOS resilience validation report](docs/local-resilience-validation.md) for observed outage, replay, concurrency and recovery results on the merged build.
+
 With the .NET 10 SDK, run `dotnet build src/Host` and
 `dotnet run --project tests/DomainChecks`. The CI workflow also runs a
 fresh Compose stack and executes `python3 tests/checkout.py` for real PostgreSQL
