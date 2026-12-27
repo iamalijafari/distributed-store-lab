@@ -65,6 +65,8 @@ All code here is original and uses standard .NET libraries, without AUA or ATS.
 
 ## Test
 
+See the [local macOS resilience validation report](docs/local-resilience-validation.md) for observed outage, replay, concurrency and recovery results on the merged build.
+
 With the .NET 10 SDK, run `dotnet build src/Host` and
 `dotnet run --project tests/DomainChecks`. The CI workflow also runs a
 fresh Compose stack and executes `python3 tests/checkout.py` for real PostgreSQL
@@ -89,3 +91,7 @@ interrupts its channel once after a reservation commits and before it ACKs.
 The smoke test checks that RabbitMQ marks the same message redelivered and
 that the database contains one inbox claim, reservation and charge. The flag
 defaults to false outside this suite.
+
+## License
+
+This original educational project is released under the [MIT License](LICENSE). Third-party libraries retain their own licenses. It is not affiliated with or a distribution of AUA or ATS. The demo credentials and shared JWT key are for loopback-only synthetic testing; do not use them in a public deployment.
