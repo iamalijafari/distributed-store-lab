@@ -73,7 +73,7 @@ form("login").onsubmit = async (event) => {
     event.target.reset();
     showSession();
     el("logout").focus();
-    await catalog();
+    if (session.role === "Admin") await catalog();
   } catch (error) {
     el("login-status").textContent = error.status === 401 ? "Check the demo username and password." : "Sign-in is temporarily unavailable.";
   } finally { button.disabled = false; }
