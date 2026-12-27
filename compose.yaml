@@ -1,0 +1,69 @@
+x-app: &app
+  build: .
+  image: distributed-store-lab:local
+  depends_on:
+    postgres: { condition: service_healthy }
+    broker: { condition: service_healthy }
+x-env: &env
+  STORE_KEY: distributed-store-lab-loopback-only-demo-signing-key
+  STORE_BROKER: amqp://store:local-demo@broker
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: store
+      POSTGRES_PASSWORD: local-demo
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./infra/databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U store -d identity']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  broker:
+    image: rabbitmq:4.1-alpine
+    hostname: broker
+    environment:
+      RABBITMQ_DEFAULT_USER: store
+      RABBITMQ_DEFAULT_PASS: local-demo
+    volumes: [broker:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  orders:
+    <<: *app
+    environment:
+      <<: *env
+      STORE_ROLE: orders
+      STORE_DB: Host=postgres;Database=orders;Username=store;Password=local-demo;Timeout=3;Command Timeout=3
+    ports: ["127.0.0.1:5080:8080"]
+  inventory:
+    <<: *app
+    environment:
+      <<: *env
+      STORE_ROLE: inventory
+      STORE_DB: Host=postgres;Database=inventory;Username=store;Password=local-demo;Timeout=3;Command Timeout=3
+  wallet:
+    <<: *app
+    environment:
+      <<: *env
+      STORE_ROLE: wallet
+      STORE_DB: Host=postgres;Database=wallet;Username=store;Password=local-demo;Timeout=3;Command Timeout=3
+  notifications:
+    <<: *app
+    environment:
+      <<: *env
+      STORE_ROLE: notifications
+      STORE_DB: Host=postgres;Database=notifications;Username=store;Password=local-demo;Timeout=3;Command Timeout=3
+  identity:
+    <<: *app
+    environment:
+      <<: *env
+      STORE_ROLE: identity
+      STORE_DB: Host=postgres;Database=identity;Username=store;Password=local-demo;Timeout=3;Command Timeout=3
+volumes:
+  postgres:
+  broker:
