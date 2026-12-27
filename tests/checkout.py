@@ -113,7 +113,7 @@ def main():
     assert api("/orders/" + order_id + "/notice", token=guest)[0] == 404
     assert api("/wallet", token=guest)[1] == {"approved": 0, "declined": 0}
     if os.environ.get("STORE_TEST_REDELIVERY") == "true":
-        pattern = r"Test fault after commit before ACK: ([\\w-]+)"
+        pattern = r"Test fault after commit before ACK: ([0-9a-f-]{36})"
         logs = output("logs", "--no-color", "inventory")
         interrupted = re.search(pattern, logs)
         assert interrupted and "Test redelivery observed after commit: " + interrupted[1] in logs
