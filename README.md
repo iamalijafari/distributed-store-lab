@@ -1,5 +1,7 @@
 # Distributed Store Lab
 
+[![Store CI](https://github.com/iamalijafari/distributed-store-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iamalijafari/distributed-store-lab/actions/workflows/ci.yml) [![MIT License](https://img.shields.io/badge/license-MIT-2d6a4f)](LICENSE) ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white) ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white) ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-4.1-FF6600?logo=rabbitmq&logoColor=white) ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
 Field Supply is an educational ASP.NET Core storefront with one checkout flow,
 three seeded products, and simulated payments.
 
@@ -17,6 +19,14 @@ The storefront binds to loopback and uses synthetic data.
 
 `docker compose down` stops the demo and keeps data. To reset the demo, stop
 it and remove its volumes with `docker compose down -v`.
+
+## Screenshots
+
+Actual local Chrome screenshots of the running demo after the macOS validation. The catalog includes a sold-out item after the concurrent reservation test.
+
+| Customer checkout | Admin inventory |
+| --- | --- |
+| <img src="docs/assets/customer-checkout.png" alt="Customer checkout with mock payment and sold-out inventory" width="420"> | <img src="docs/assets/admin-inventory.png" alt="Administrator product and inventory management" width="420"> |
 
 ## Checkout and service boundaries
 
