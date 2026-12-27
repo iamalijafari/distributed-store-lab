@@ -8,6 +8,7 @@ with sync_playwright() as p:
         page.get_by_label("Username").fill("customer")
         page.get_by_label("Password").fill("customer-demo")
         page.get_by_role("button", name="Sign in").click()
+        expect(page.get_by_role("button", name="Sign out")).to_be_visible()
         page.get_by_role("button", name="Choose Graphite set").press("Enter")
         expect(page.get_by_label("Quantity")).to_be_focused()
         page.get_by_role("button", name="Place test order").click()
