@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 import json
+import os
+import re
 import subprocess
 import time
 import uuid
@@ -42,6 +44,14 @@ def wait(check, limit=60):
 
 def compose(*args):
     subprocess.run(["docker", "compose", *args], check=True, timeout=80)
+
+
+def output(*args):
+    return subprocess.check_output(["docker", "compose", *args], text=True, timeout=15)
+
+
+def db(database, sql):
+    return output("exec", "-T", "postgres", "psql", "-U", "store", "-d", database, "-Atc", sql).strip()
 
 
 def login(name):
@@ -102,6 +112,15 @@ def main():
     wait(lambda: api("/orders/" + order_id + "/notice", token=customer) == (200, {"state": "Paid"}))
     assert api("/orders/" + order_id + "/notice", token=guest)[0] == 404
     assert api("/wallet", token=guest)[1] == {"approved": 0, "declined": 0}
+    if os.environ.get("STORE_TEST_REDELIVERY") == "true":
+        pattern = r"Test fault after commit before ACK: ([\\w-]+)"
+        logs = output("logs", "--no-color", "inventory")
+        interrupted = re.search(pattern, logs)
+        assert interrupted and "Test redelivery observed after commit: " + interrupted[1] in logs
+        assert db("inventory", f"select count(*) from inbox where id='{interrupted[1]}'") == "1"
+        assert db("inventory", f"select count(*) from reservations where id='{order_id}'") == "1"
+        assert db("wallet", f"select count(*) from charges where id='{order_id}'") == "1"
+        print("PASS actual RabbitMQ redelivery after commit, with one inbox claim, reservation and charge")
     print("PASS identity roles, ownership, outage recovery, idempotency and notification")
 
     with ThreadPoolExecutor(2) as pool:
@@ -110,7 +129,30 @@ def main():
     assert sorted(order["state"] for order in outcomes) == ["Paid", "Rejected"]
     assert next(order for order in outcomes if order["state"] == "Rejected")["error"] == "insufficient_stock"
     assert stock("field") == 0
-    assert final(submit("folio", 2, "decline"))["state"] == "PaymentFailed" and stock("folio") == 5
+    compose("pause", "wallet")
+    lock = None
+    try:
+        declined = submit("folio", 2, "decline")
+        wait(lambda: api("/orders/" + declined, token=customer)[1]["state"] == "Paying")
+        lock = subprocess.Popen(["docker", "compose", "exec", "-T", "postgres", "psql", "-U", "store",
+                                 "-d", "inventory", "-v", "ON_ERROR_STOP=1", "-c",
+                                 "BEGIN; LOCK reservations IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(16); COMMIT;"])
+        wait(lambda: db("inventory", """
+            SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation='reservations'::regclass
+                AND mode='AccessExclusiveLock' AND granted)
+            """) == "t", limit=6)
+    finally:
+        compose("unpause", "wallet")
+    assert lock is not None
+    try:
+        wait(lambda: "Dead-lettering" in output("logs", "--no-color", "inventory"), limit=13)
+        assert api("/orders/" + declined, token=customer)[1]["state"] == "Releasing"
+        assert stock("folio") == 3
+    finally:
+        assert lock.wait(timeout=25) == 0
+    assert final(declined)["state"] == "PaymentFailed" and stock("folio") == 5
+    assert db("inventory", f"select state from reservations where id='{declined}'") == "Released"
+    print("PASS durable compensation after database lock exceeds local retry budget")
     assert final(submit("folio", 2, "ambiguous"))["state"] == "Paid" and stock("folio") == 3
     assert final(submit("missing", 1))["error"] == "unknown_product"
     assert api("/wallet", token=customer)[1] == {"approved": 3, "declined": 1}

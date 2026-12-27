@@ -58,3 +58,21 @@ fresh Compose stack and executes `python3 tests/checkout.py` for real PostgreSQL
 and RabbitMQ checks, then `python3 tests/ui.py` with Playwright Chromium.
 The HTTP test stops/recreates the broker and pauses Inventory. Run against
 a fresh disposable stack, then clean up its volumes.
+
+### Release recovery and the redelivery check
+
+Orders persists a retry deadline while releasing stock. A slow or unavailable
+Inventory database can exhaust the consumer's short retry window and send that
+delivery to `inventory.dead`. Orders sends a fresh release message on its
+durable schedule, every 15 seconds after the initial deadline. Inventory
+credits stock only on the Held → Released transition and can return the
+already-committed result on a new request. The dead-letter entry retains the
+order ID and original command for diagnosis. Inspect the cause before replaying
+a dead-letter message. A permanently unavailable dependency requires operator
+recovery.
+
+CI sets `STORE_TEST_REDELIVERY=true` on the disposable stack. Inventory
+interrupts its channel once after a reservation commits and before it ACKs.
+The smoke test checks that RabbitMQ marks the same message redelivered and
+that the database contains one inbox claim, reservation and charge. The flag
+defaults to false outside this suite.

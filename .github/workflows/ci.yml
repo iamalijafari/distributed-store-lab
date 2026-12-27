@@ -12,6 +12,7 @@ jobs:
     timeout-minutes: 15
     env:
       COMPOSE_PROJECT_NAME: store-ci
+      STORE_TEST_REDELIVERY: 'true'
     steps:
       - uses: actions/checkout@v4
         with:

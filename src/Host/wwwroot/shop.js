@@ -1,6 +1,22 @@
 const el = (id) => document.getElementById(id);
 const form = (id) => el(id);
 let session, selected, pending, busy = false;
+const storageKey = () => "store-pending:" + session.subject;
+function savePending() {
+  if (pending) sessionStorage.setItem(storageKey(), JSON.stringify(pending));
+  else sessionStorage.removeItem(storageKey());
+}
+function validateSelection() {
+  const quantity = form("checkout").elements.quantity;
+  quantity.max = String(Math.max(1, Math.min(99, selected?.stock ?? 1)));
+  const enough = !!selected && Number(quantity.value) <= selected.stock;
+  if (selected) {
+    el("selection").textContent = enough ? selected.name :
+      selected.stock ? selected.name + " has only " + selected.stock + " available. Reduce the quantity." :
+        selected.name + " is sold out. Choose another item.";
+  }
+  el("submit").disabled = !enough || !session || !!pending || busy || !quantity.validity.valid;
+}
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function api(path, { method = "GET", body, key } = {}) {
@@ -18,6 +34,11 @@ async function catalog() {
   el("catalog-status").textContent = "Loading stock…";
   try {
     const products = await api("/products");
+    if (selected) {
+      const fresh = products.find((product) => product.id === selected.id);
+      selected = fresh ?? { ...selected, stock: 0 };
+      validateSelection();
+    }
     el("products").replaceChildren(...products.map((product) => {
       const card = document.createElement("article");
       const title = document.createElement("h3");
@@ -31,8 +52,7 @@ async function catalog() {
       button.onclick = () => {
         if (busy || pending) return;
         selected = product;
-        el("selection").textContent = product.name;
-        el("submit").disabled = !session;
+        validateSelection();
         if (session?.role === "Customer") form("checkout").elements.quantity.focus();
         else if (!session) form("login").elements.name.focus();
       };
@@ -61,7 +81,7 @@ function showSession() {
   el("logout").hidden = !session;
   el("checkout").hidden = session?.role !== "Customer";
   el("admin").hidden = session?.role !== "Admin";
-  el("submit").disabled = !selected || !!pending;
+  validateSelection();
 }
 
 form("login").onsubmit = async (event) => {
@@ -71,9 +91,14 @@ form("login").onsubmit = async (event) => {
   try {
     session = await api("/login", { method: "POST", body: Object.fromEntries(new FormData(event.target)) });
     event.target.reset();
+    pending = session.role === "Customer" ? JSON.parse(sessionStorage.getItem(storageKey()) ?? "null") : undefined;
     showSession();
     el("logout").focus();
     if (session.role === "Admin") await catalog();
+    else if (pending) {
+      el("status").textContent = "Resuming your previous order…";
+      void track();
+    }
   } catch (error) {
     el("login-status").textContent = error.status === 401 ? "Check the demo username and password." : "Sign-in is temporarily unavailable.";
   } finally { button.disabled = false; }
@@ -97,16 +122,20 @@ const terminal = new Set(["Paid", "PaymentFailed", "Rejected"]);
 
 async function track() {
   if (busy || !pending) return;
+  const restoreFocus = document.activeElement === el("resume") || document.activeElement === el("submit");
+  if (restoreFocus) el("status").focus();
   busy = true;
   el("logout").disabled = el("submit").disabled = true;
   el("resume").hidden = true;
   try {
     pending.id ??= (await api("/orders", { method: "POST", body: pending.body, key: pending.key })).id;
+    savePending();
     for (let n = 0; n < 30; n++) {
       const order = await api("/orders/" + pending.id);
       el("status").textContent = stateText[order.state];
       if (terminal.has(order.state)) {
         pending = undefined;
+        savePending();
         for (let retry = 0; retry < 5; retry++) {
           try {
             const notice = await api("/orders/" + order.id + "/notice");
@@ -127,16 +156,18 @@ async function track() {
     busy = false;
     el("logout").disabled = false;
     el("resume").hidden = !pending;
-    el("submit").disabled = !!pending || !selected;
+    validateSelection();
+    if (restoreFocus && document.activeElement === el("status") && pending) el("resume").focus();
   }
 }
 
 form("checkout").onsubmit = (event) => {
   event.preventDefault();
-  if (!selected || pending || busy) return;
+  if (!selected || pending || busy || el("submit").disabled) return;
   const fields = event.target.elements;
   pending = { key: crypto.randomUUID(), body: { product: selected.id,
     quantity: Number(fields.quantity.value), payment: fields.payment.value } };
+  savePending();
   el("notice").textContent = "";
   el("status").textContent = "Submitting order…";
   void track();
@@ -161,5 +192,6 @@ form("admin").onsubmit = async (event) => {
   } catch { el("admin-status").textContent = "Could not save the product. Check the fields and try again."; }
   finally { button.disabled = false; }
 };
+form("checkout").elements.quantity.oninput = validateSelection;
 el("refresh").onclick = catalog;
 void catalog();

@@ -45,6 +45,7 @@ services:
     environment:
       <<: *env
       STORE_ROLE: inventory
+      STORE_TEST_REDELIVERY: ${STORE_TEST_REDELIVERY:-false}
       STORE_DB: Host=postgres;Database=inventory;Username=store;Password=local-demo;Timeout=3;Command Timeout=3
   wallet:
     <<: *app

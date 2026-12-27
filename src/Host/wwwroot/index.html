@@ -22,7 +22,7 @@
 <label>Quantity <input name="quantity" type="number" min="1" max="99" value="1" required></label>
 <label>Mock payment <select name="payment"><option value="approve">Approve</option><option value="decline">Decline</option><option value="ambiguous">Lose payment response</option></select></label>
 <button id="submit" disabled>Place test order</button><button id="resume" type="button" hidden>Check order again</button>
-<p id="status" role="status"></p><p id="notice" role="status"></p>
+<p id="status" role="status" tabindex="-1"></p><p id="notice" role="status"></p>
 <button id="wallet" type="button">Check my mock wallet</button><p id="wallet-status" role="status"></p>
 </form>
 <form id="admin" hidden>

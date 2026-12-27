@@ -60,6 +60,7 @@ sealed class Store(string role, string connection)
     {
         using var db = Open();
         using var tx = db.BeginTransaction();
+        db.Execute("SET LOCAL lock_timeout = '1s'", transaction: tx);
         if (db.Execute("INSERT INTO inbox VALUES(@Id) ON CONFLICT DO NOTHING", m, tx) == 1)
         {
             switch (role)
@@ -93,8 +94,10 @@ sealed class Store(string role, string connection)
             var held = db.QuerySingleOrDefault<Reservation>("""
                 UPDATE reservations SET state='Released' WHERE id=@OrderId AND state='Held' RETURNING product,quantity
                 """, m, tx);
-            if (held is not { } item) return;
-            db.Execute("UPDATE products SET stock=stock+@Quantity WHERE id=@Product", new { item.Product, item.Quantity }, tx);
+            if (held is { } item)
+                db.Execute("UPDATE products SET stock=stock+@Quantity WHERE id=@Product", new { item.Product, item.Quantity }, tx);
+            else if (db.QuerySingleOrDefault<string>("SELECT state FROM reservations WHERE id=@OrderId", m, tx) != "Released")
+                throw new InvalidDataException("Release references a reservation that was never held");
             Send(tx, "orders", m with { Id = Guid.NewGuid(), Kind = "ReservationReleased" });
         }
         else throw new InvalidDataException("Unexpected inventory message");
@@ -130,7 +133,7 @@ sealed class Store(string role, string connection)
         var state = next.State.ToString();
         db.Execute("""
             UPDATE orders SET state=@state,error=COALESCE(@Value,error),
-                due=CASE WHEN @state='Paying' THEN now()+interval '5 seconds' END WHERE id=@OrderId
+                due=CASE WHEN @state IN ('Paying','Releasing') THEN now()+interval '5 seconds' END WHERE id=@OrderId
             """, new { state, m.Value, m.OrderId }, tx);
         Send(tx, next.Destination!, new(Guid.NewGuid(), order.Id, next.Command!, order.Owner,
             order.Product, order.Quantity, order.Payment, state));
@@ -142,13 +145,16 @@ sealed class Store(string role, string connection)
         using var db = Open();
         using var tx = db.BeginTransaction();
         var orders = db.Query<Order>($"""
-            SELECT {OrderFields} FROM orders WHERE state='Paying' AND due<=now()
+            SELECT {OrderFields} FROM orders WHERE state IN ('Paying','Releasing') AND due<=now()
             LIMIT 20 FOR UPDATE SKIP LOCKED
             """, transaction: tx);
         foreach (var order in orders)
         {
             db.Execute("UPDATE orders SET due=now()+interval '15 seconds' WHERE id=@Id", order, tx);
-            Send(tx, "wallet", new(Guid.NewGuid(), order.Id, "Reconcile", order.Owner));
+            if (order.State == "Releasing")
+                Send(tx, "inventory", new(Guid.NewGuid(), order.Id, "Release", order.Owner));
+            else
+                Send(tx, "wallet", new(Guid.NewGuid(), order.Id, "Reconcile", order.Owner));
         }
         tx.Commit();
     }

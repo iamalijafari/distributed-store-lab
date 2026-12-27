@@ -6,8 +6,9 @@ using RabbitMQ.Client;
 
 namespace StoreLab;
 
-sealed class Broker(Store store, string uri, ILogger<Broker> log) : BackgroundService
+sealed class Broker(Store store, string uri, bool testRedelivery, ILogger<Broker> log) : BackgroundService
 {
+    Guid? interruptedMessage;
     static readonly string[] Roles = ["orders", "inventory", "wallet", "notifications"];
 
     protected override async Task ExecuteAsync(CancellationToken token)
@@ -83,10 +84,22 @@ sealed class Broker(Store store, string uri, ILogger<Broker> log) : BackgroundSe
                 if (message is null || message.Id == Guid.Empty || message.OrderId == Guid.Empty || message.Owner == Guid.Empty)
                     throw new InvalidDataException("Invalid event envelope");
                 store.Consume(message);
+                if (testRedelivery && store.Role == "inventory" && message.Kind == "Reserve")
+                {
+                    if (interruptedMessage is null)
+                    {
+                        interruptedMessage = message.Id;
+                        log.LogInformation("Test fault after commit before ACK: {MessageId}", message.Id);
+                        channel.Abort();
+                        throw new IOException("Controlled test channel interruption");
+                    }
+                    if (message.Id == interruptedMessage && delivery.Redelivered)
+                        log.LogInformation("Test redelivery observed after commit: {MessageId}", message.Id);
+                }
                 channel.BasicAck(delivery.DeliveryTag, false);
                 return;
             }
-            catch (NpgsqlException ex) when (ex.IsTransient && attempt < 3)
+            catch (NpgsqlException ex) when ((ex.IsTransient || ex is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable }) && attempt < 3)
             {
                 await Task.Delay((125 << attempt) + Random.Shared.Next(100), token);
             }

@@ -15,7 +15,8 @@ var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["STORE_KEY"] ??
 store.Initialize();
 if (role != "identity")
     builder.Services.AddHostedService(services => new Broker(store,
-        config["STORE_BROKER"] ?? "amqp://guest:guest@localhost", services.GetRequiredService<ILogger<Broker>>()));
+        config["STORE_BROKER"] ?? "amqp://guest:guest@localhost",
+        config.GetValue<bool>("STORE_TEST_REDELIVERY"), services.GetRequiredService<ILogger<Broker>>()));
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
     options.MapInboundClaims = false;
@@ -55,7 +56,7 @@ if (role == "identity")
         var jwt = new JwtSecurityToken("store-lab", "store-lab-api", [
             new Claim("sub", account.Id.ToString()), new Claim("role", account.Role)
         ], expires: DateTime.UtcNow.AddMinutes(15), signingCredentials: new(key, SecurityAlgorithms.HmacSha256));
-        return Results.Ok(new { token = new JwtSecurityTokenHandler().WriteToken(jwt), role = account.Role });
+        return Results.Ok(new { token = new JwtSecurityTokenHandler().WriteToken(jwt), role = account.Role, subject = account.Id });
     });
 }
 if (role == "inventory")
