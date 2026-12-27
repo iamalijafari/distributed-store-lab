@@ -44,7 +44,13 @@ with sync_playwright() as p:
     sign_in("customer")
     expect(page.locator("#status")).to_have_text("Mock order paid.", timeout=30000)
     assert len(posts) == 1
+    # Paid is displayed before tracking finishes refreshing stock and clearing busy.
+    expect(page.get_by_role("button", name="Sign out")).to_be_enabled()
+    expect(page.locator("#catalog-status")).to_have_text("")
     page.get_by_role("button", name="Choose Demo cards").press("Enter")
+    expect(page.locator("#selection")).to_have_text("Demo cards")
+    expect(page.get_by_label("Quantity")).to_be_focused()
+    expect(page.get_by_role("button", name="Place test order")).to_be_enabled()
     page.route("**/products", lambda route: route.fulfill(json=[
         {"id": "cards", "name": "Demo cards", "stock": 0, "cents": 500}
     ]))
