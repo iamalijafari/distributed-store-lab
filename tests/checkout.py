@@ -34,7 +34,7 @@ def wait(check, limit=60):
         try:
             if result := check():
                 return result
-        except (URLError, TimeoutError):
+        except (URLError, TimeoutError, ConnectionResetError):
             pass
         time.sleep(.3)
     raise AssertionError("Timed out: " + check.__name__)
