@@ -1,0 +1,5 @@
+CREATE DATABASE orders;
+CREATE DATABASE inventory;
+CREATE DATABASE wallet;
+CREATE DATABASE notifications;
+CREATE DATABASE identity;

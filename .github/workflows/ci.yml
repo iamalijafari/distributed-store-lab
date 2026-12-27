@@ -1,0 +1,44 @@
+name: Store CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checkout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: store-ci
+      STORE_TEST_REDELIVERY: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore, build and verify domain
+        run: |
+          dotnet restore src/Host
+          dotnet build src/Host --no-restore
+          dotnet run --project tests/DomainChecks
+          node --check src/Host/wwwroot/shop.js
+      - name: Build and start the Compose application
+        run: docker compose up --build -d
+      - name: Test HTTP, PostgreSQL and RabbitMQ
+        run: python3 tests/checkout.py
+      - name: Exercise the built storefront
+        run: |
+          python3 -m venv /tmp/store-ui
+          /tmp/store-ui/bin/pip install playwright
+          /tmp/store-ui/bin/python -m playwright install --with-deps chromium
+          /tmp/store-ui/bin/python tests/ui.py
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --no-color --tail=100
+      - name: Remove disposable stack
+        if: always()
+        run: docker compose down -v

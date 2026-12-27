@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field Supply | Checkout Lab</title><link rel="stylesheet" href="/shop.css"><script type="module" src="/shop.js"></script></head>
+<body>
+<header><a href="/">Field Supply</a><button id="logout" type="button" hidden>Sign out</button></header>
+<main>
+<h1>Fieldwork essentials</h1>
+<p>Try a reservation and checkout using demo products and mock payments.</p>
+<section aria-labelledby="stock-heading">
+<h2 id="stock-heading">Browse stock</h2><p id="catalog-status" role="status">Loading stock…</p>
+<div id="products"></div><button id="refresh" type="button">Refresh stock</button>
+</section>
+<form id="login">
+<h2>Demo sign-in</h2>
+<p>Customer: <code>customer / customer-demo</code><br>Admin: <code>admin / admin-demo</code></p>
+<label>Username <input name="name" autocomplete="username" required></label>
+<label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+<button>Sign in</button><p id="login-status" role="status"></p>
+</form>
+<form id="checkout" hidden>
+<h2>Checkout</h2><p id="selection">Choose an item above.</p>
+<label>Quantity <input name="quantity" type="number" min="1" max="99" value="1" required></label>
+<label>Mock payment <select name="payment"><option value="approve">Approve</option><option value="decline">Decline</option><option value="ambiguous">Lose payment response</option></select></label>
+<button id="submit" disabled>Place test order</button><button id="resume" type="button" hidden>Check order again</button>
+<p id="status" role="status" tabindex="-1"></p><p id="notice" role="status"></p>
+<button id="wallet" type="button">Check my mock wallet</button><p id="wallet-status" role="status"></p>
+</form>
+<form id="admin" hidden>
+<h2>Manage inventory</h2><p>Enter an existing product ID to edit it or a new ID to add it. Stock is added to the current quantity.</p>
+<label>Product ID <input name="id" required maxlength="40" pattern="[A-Za-z0-9\\-]+"></label>
+<label>Product name <input name="name" required maxlength="80"></label>
+<label>Price in cents <input name="cents" type="number" min="1" max="100000" required></label>
+<label>Stock to add <input name="addStock" type="number" min="0" max="1000" value="0" required></label>
+<button>Save product</button><p id="admin-status" role="status"></p>
+</form>
+</main></body></html>

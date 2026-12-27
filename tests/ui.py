@@ -1,0 +1,55 @@
+from playwright.sync_api import expect, sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    for width in (390, 1440):
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        page.goto("http://127.0.0.1:5080/")
+        page.get_by_label("Username").fill("customer")
+        page.get_by_label("Password").fill("customer-demo")
+        page.get_by_role("button", name="Sign in").click()
+        expect(page.get_by_role("button", name="Sign out")).to_be_visible()
+        page.get_by_role("button", name="Choose Graphite set").press("Enter")
+        expect(page.get_by_label("Quantity")).to_be_focused()
+        page.get_by_role("button", name="Place test order").click()
+        expect(page.locator("#status")).to_have_text("Mock order paid.", timeout=45000)
+        expect(page.locator("#notice")).to_contain_text("Notification received", timeout=10000)
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        page.close()
+    page = browser.new_page()
+    page.goto("http://127.0.0.1:5080/")
+    def sign_in(name):
+        page.get_by_label("Username").fill(name)
+        page.get_by_label("Password").fill(name + "-demo")
+        page.get_by_role("button", name="Sign in").click()
+        expect(page.get_by_role("button", name="Sign out")).to_be_visible()
+    sign_in("customer")
+    page.get_by_role("button", name="Choose Demo cards").press("Enter")
+    page.route("**/orders/*", lambda route: route.abort())
+    posts = []
+    page.on("request", lambda request: posts.append(request.headers["idempotency-key"])
+            if request.method == "POST" and request.url.endswith("/orders") else None)
+    page.get_by_role("button", name="Place test order").press("Enter")
+    retry = page.get_by_role("button", name="Check order again")
+    expect(retry).to_be_focused()
+    retry.press("Enter")
+    expect(retry).to_be_focused()
+    assert len(posts) == 1
+    page.get_by_role("button", name="Sign out").click()
+    sign_in("guest")
+    expect(retry).to_be_hidden()
+    expect(page.locator("#status")).to_have_text("")
+    page.get_by_role("button", name="Sign out").click()
+    page.unroute("**/orders/*")
+    sign_in("customer")
+    expect(page.locator("#status")).to_have_text("Mock order paid.", timeout=30000)
+    assert len(posts) == 1
+    page.get_by_role("button", name="Choose Demo cards").press("Enter")
+    page.route("**/products", lambda route: route.fulfill(json=[
+        {"id": "cards", "name": "Demo cards", "stock": 0, "cents": 500}
+    ]))
+    page.get_by_role("button", name="Refresh stock").click()
+    expect(page.locator("#selection")).to_have_text("Demo cards is sold out. Choose another item.")
+    expect(page.get_by_role("button", name="Place test order")).to_be_disabled()
+    print("PASS pending order survives sign-out, isolated accounts, retry focus and sold-out refresh")
+    print("PASS keyboard checkout, paid notification and no overflow at 390 and 1440 CSS pixels")
