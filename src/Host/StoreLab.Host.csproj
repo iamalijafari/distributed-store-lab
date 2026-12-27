@@ -5,10 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Domain/StoreLab.Domain.csproj" />
-    <PackageReference Include="Dapper" Version="2.1.66" />
-    <PackageReference Include="Npgsql" Version="9.0.4" />
-    <PackageReference Include="RabbitMQ.Client" Version="6.8.1" />
+    <ProjectReference Include="../Application/StoreLab.Application.csproj" />
+    <ProjectReference Include="../Infrastructure/StoreLab.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.1" />
   </ItemGroup>
 </Project>

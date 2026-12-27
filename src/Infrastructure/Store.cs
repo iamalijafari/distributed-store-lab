@@ -2,20 +2,19 @@ using System.Text.Json;
 using Dapper;
 using Npgsql;
 using StoreLab.Domain;
+using StoreLab.Application;
 
-namespace StoreLab;
+namespace StoreLab.Infrastructure;
 
 record Message(Guid Id, Guid OrderId, string Kind, Guid Owner = default, string Product = "",
     int Quantity = 0, string Payment = "", string? Value = null);
-record Order(Guid Id, Guid Owner, string Product, int Quantity, string Payment, string State, string? Error);
 record Outgoing(Guid Id, string Destination, string Body);
 record Reservation(string Product, int Quantity);
-record Product(string Id, string Name, int Cents, int Stock);
 
-sealed class Store(string role, string connection)
+public sealed class Store(string role, string connection) : ICheckoutStore, IServiceData
 {
     public string Role => role;
-    public NpgsqlConnection Open()
+    internal NpgsqlConnection Open()
     {
         var db = new NpgsqlConnection(connection);
         db.Open();
@@ -52,11 +51,11 @@ sealed class Store(string role, string connection)
         });
     }
 
-    public static void Send(NpgsqlTransaction tx, string destination, Message message) =>
+    internal static void Send(NpgsqlTransaction tx, string destination, Message message) =>
         tx.Connection!.Execute("INSERT INTO outbox(id,destination,body) VALUES(@Id,@destination,@body)",
             new { message.Id, destination, body = JsonSerializer.Serialize(message) }, tx);
 
-    public void Consume(Message m)
+    internal void Consume(Message m)
     {
         using var db = Open();
         using var tx = db.BeginTransaction();
@@ -118,17 +117,79 @@ sealed class Store(string role, string connection)
         Send(tx, "orders", m with { Id = Guid.NewGuid(), Kind = signal });
     }
 
-    public const string OrderFields = "id,owner,product,quantity,payment,state,error";
+    public Order Accept(Guid owner, Guid token, CheckoutRequest input)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        var id = Guid.NewGuid();
+        var written = db.Execute("""
+            INSERT INTO orders(id,owner,token,product,quantity,payment,state)
+            VALUES(@id,@owner,@token,@Product,@Quantity,@Payment,'Reserving') ON CONFLICT(owner,token) DO NOTHING
+            """, new { id, owner, token, input.Product, input.Quantity, input.Payment }, tx);
+        var order = db.QuerySingle<Order>($"SELECT {OrderFields} FROM orders WHERE owner=@owner AND token=@token",
+            new { owner, token }, tx);
+        if (written == 1)
+            Send(tx, "inventory", new(Guid.NewGuid(), id, "Reserve", owner, input.Product, input.Quantity, input.Payment));
+        tx.Commit();
+        return order;
+    }
+
+    public Order? Find(Guid owner, Guid id)
+    {
+        using var db = Open();
+        return db.QuerySingleOrDefault<Order>($"SELECT {OrderFields} FROM orders WHERE id=@id AND owner=@owner",
+            new { id, owner });
+    }
+
+    public IReadOnlyList<Product> Catalog()
+    {
+        using var db = Open();
+        return db.Query<Product>("SELECT id,name,cents,stock FROM products ORDER BY id").AsList();
+    }
+
+    public void SaveProduct(string id, ProductEdit edit)
+    {
+        using var db = Open();
+        db.Execute("""
+            INSERT INTO products VALUES(@id,@Name,@Cents,@AddStock) ON CONFLICT(id) DO UPDATE
+                SET name=excluded.name,cents=excluded.cents,stock=products.stock+excluded.stock
+            """, new { id, edit.Name, edit.Cents, edit.AddStock });
+    }
+
+    public WalletSummary WalletSummary(Guid owner)
+    {
+        using var db = Open();
+        var outcomes = db.Query<string>("SELECT outcome FROM charges WHERE owner=@owner", new { owner }).AsList();
+        return new(outcomes.Count(x => x == "PaymentSucceeded"), outcomes.Count(x => x == "PaymentDeclined"));
+    }
+
+    public string? Notice(Guid owner, Guid id)
+    {
+        using var db = Open();
+        return db.QuerySingleOrDefault<string>("SELECT state FROM notices WHERE id=@id AND owner=@owner", new { id, owner });
+    }
+
+    public Account? FindAccount(string name)
+    {
+        using var db = Open();
+        return db.QuerySingleOrDefault<Account>("SELECT id,name,role,hash FROM accounts WHERE name=@name", new { name });
+    }
+
+    public void SeedAccount(Account account)
+    {
+        using var db = Open();
+        db.Execute("INSERT INTO accounts VALUES(@Id,@Name,@Role,@Hash) ON CONFLICT DO NOTHING", account);
+    }
+
+    private const string OrderFields = "id,owner,product,quantity,payment,state,error";
 
     static void Advance(NpgsqlTransaction tx, Message m)
     {
         var db = tx.Connection!;
-        if (!Enum.TryParse<Signal>(m.Kind, out var signal) || !Enum.IsDefined(signal))
-            throw new InvalidDataException("Unexpected order event");
         var order = db.QuerySingleOrDefault<Order>($"SELECT {OrderFields} FROM orders WHERE id=@OrderId AND owner=@Owner FOR UPDATE", m, tx)
             ?? throw new InvalidDataException("Order missing");
         var current = Enum.Parse<State>(order.State);
-        var next = Checkout.Apply(current, signal);
+        var next = CheckoutHandler.Advance(order.State, m.Kind);
         if (next.State == current) return;
         var state = next.State.ToString();
         db.Execute("""

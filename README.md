@@ -28,7 +28,20 @@ asynchronously, with `insufficient_stock` or `unknown_product` on a rejected ord
 
 Five service processes share an ASP.NET Core host image and each uses its own
 logical PostgreSQL database on the Compose server. The local demo uses one
-database credential. The domain transition rules are independent of the host.
+database credential. The project dependencies point inward:
+
+```text
+Host (API, auth, storefront, composition)
+  ├──> Application (checkout and catalog use cases, persistence ports)
+  └──> Infrastructure (Dapper/PostgreSQL, RabbitMQ)
+          └──> Application ──> Domain (pure checkout transitions)
+```
+
+Host translates HTTP requests into use-case calls and maps the results to HTTP.
+Application defines the checkout and data ports. Infrastructure implements the
+ports and holds the inbox and outbox transactions. Domain has no project
+dependencies. This parallels the AUA sample's separation of domain, services,
+data, and Web API, with original code and a deliberately small set of ports.
 Dapper queries and explicit transactional SQL keep the concurrency rules visible.
 The layer separation and CQRS ideas draw on the
 [AUA CQRS sample](https://github.com/AUAFramework/AUAFramework.Net8_CQRS).

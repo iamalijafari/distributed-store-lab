@@ -3,10 +3,12 @@ using System.Text.Json;
 using Dapper;
 using Npgsql;
 using RabbitMQ.Client;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
-namespace StoreLab;
+namespace StoreLab.Infrastructure;
 
-sealed class Broker(Store store, string uri, bool testRedelivery, ILogger<Broker> log) : BackgroundService
+public sealed class Broker(Store store, string uri, bool testRedelivery, ILogger<Broker> log) : BackgroundService
 {
     Guid? interruptedMessage;
     static readonly string[] Roles = ["orders", "inventory", "wallet", "notifications"];
