@@ -103,11 +103,11 @@ if (role == "orders")
     var identity = Upstream("identity");
     var wallet = Upstream("wallet");
     var notices = Upstream("notifications");
-    app.MapGet("/products", (HttpContext context) => inventory.Send("/products", context));
+    app.MapGet("/products", (HttpContext context, CancellationToken _) => inventory.Send("/products", context));
     app.MapPost("/login", (HttpContext context, Login input) => identity.Send("/login", context, input, HttpMethod.Post));
     app.MapPut("/products/{id}", (HttpContext context, string id, ProductEdit input) =>
         inventory.Send($"/products/{Uri.EscapeDataString(id)}", context, input, HttpMethod.Put)).RequireAuthorization("admin");
-    app.MapGet("/wallet", (HttpContext context) => wallet.Send("/wallet", context)).RequireAuthorization("customer");
+    app.MapGet("/wallet", (HttpContext context, CancellationToken _) => wallet.Send("/wallet", context)).RequireAuthorization("customer");
     app.MapGet("/orders/{id:guid}/notice", (HttpContext context, Guid id) =>
         notices.Send($"/notices/{id}", context)).RequireAuthorization("customer");
 
